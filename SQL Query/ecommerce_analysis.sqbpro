@@ -1,0 +1,475 @@
+<?xml version="1.0" encoding="UTF-8"?><sqlb_project><db path="ecommerce_analysis.db" readonly="0" foreign_keys="1" case_sensitive_like="0" temp_store="0" wal_autocheckpoint="1000" synchronous="2"/><attached/><window><main_tabs open="structure browser pragmas query" current="3"/></window><tab_structure><column_width id="0" width="300"/><column_width id="1" width="0"/><column_width id="2" width="100"/><column_width id="3" width="1289"/><column_width id="4" width="0"/><expanded_item id="0" parent="1"/><expanded_item id="1" parent="1"/><expanded_item id="2" parent="1"/><expanded_item id="3" parent="1"/></tab_structure><tab_browse><table title="online_retail" custom_title="0" dock_id="1" table="4,13:mainonline_retail"/><dock_state state="000000ff00000000fd000000010000000200000463000002b6fc0100000001fb000000160064006f0063006b00420072006f00770073006500310100000000000004630000013900ffffff000004630000000000000004000000040000000800000008fc00000000"/><default_encoding codec=""/><browse_table_settings><table schema="main" name="online_retail" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="65"/><column index="2" value="67"/><column index="3" value="280"/><column index="4" value="56"/><column index="5" value="124"/><column index="6" value="59"/><column index="7" value="75"/><column index="8" value="117"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table></browse_table_settings></tab_browse><tab_sql><sql name="ANALYSIS 1">-&gt; Finding Total number of records
+
+SELECT COUNT(*) AS total_records
+FROM online_retail;
+
+
+SELECT *
+FROM online_retail
+LIMIT 5;
+------------------------------------------------------------------------------------
+##DATA CLEANING##
+
+-&gt; Finding null customers
+
+SELECT *
+FROM online_retail
+WHERE CustomerID IS NULL;
+
+
+-&gt; Rename table name data to online_retail
+
+ALTER TABLE data
+RENAME TO online_retail;
+
+-&gt; Finding Duplicate Transactions
+
+SELECT InvoiceNo,
+       StockCode,
+       COUNT(*)
+FROM online_retail
+GROUP BY InvoiceNo, StockCode
+HAVING COUNT(*) &gt; 1;
+
+-&gt; Remove Invalid Transactions
+
+SELECT *
+FROM online_retail
+WHERE Quantity &lt;= 0
+   OR UnitPrice &lt;= 0;
+
+-&gt; Remove Invalid prices
+
+SELECT * FROM online_retail WHERE UnitPrice &lt;=0;
+
+------------------------------------------------------------------------------------
+
+##FEATURE ENGINEERING##
+
+-&gt; Create sales amount
+
+SELECT * ,Quantity*UnitPrice AS Revenue FROM online_retail;
+
+OR
+
+ALTER TABLE online_retail
+ADD Revenue DECIMAL(12,2);
+
+UPDATE online_retail
+SET Revenue = Quantity * UnitPrice;
+
+------------------------------------------------------------------------------------
+
+##BASIC ANALYSIS##
+
+-&gt; Total Revenue
+
+SELECT round(SUM(Revenue),2) AS TOTAL_REVENUE
+FROM online_retail;
+
+-&gt; Finding total orders
+
+SELECT count(DISTINCT InvoiceNo) AS Total_orders
+FROM online_retail;
+
+-&gt; Average order VALUES
+
+SELECT
+SUM(Quantity * UnitPrice) /
+COUNT(DISTINCT InvoiceNo)
+AS Average_Order_Value
+FROM online_retail;
+
+-&gt; Finding total customers
+
+SELECT COUNT(DISTINCT CustomerID) as Total_Cust
+FROM online_retail;
+
+-&gt; Find revenue by Country
+
+SELECT Country,
+       ROUND(SUM(Revenue),2) AS Revenue
+FROM online_retail
+GROUP BY Country
+ORDER BY Revenue DESC;
+
+------------------------------------------------------------------------
+##INTERMEDIATE ANALYSIS##
+
+-&gt; FIND OUT THE TOP 10 PRODUCTS
+
+SELECT Description,
+       ROUND(SUM(Revenue),2) AS Revenue
+FROM online_retail
+GROUP BY Description
+ORDER BY Revenue DESC
+LIMIT 10;
+
+-&gt; Monthly revenue trend
+
+SELECT InvoiceDate
+FROM online_retail
+LIMIT 5;
+
+SELECT
+    strftime('%Y-%m', InvoiceDate) AS Month,
+    ROUND(SUM(Quantity * UnitPrice),2) AS Revenue
+FROM online_retail
+GROUP BY strftime('%Y-%m', InvoiceDate)
+ORDER BY Month;
+
+(THIS ONE IS FOR DATE FORMAT THAT IS A FUNCTION IN MYSQL)
+
+SELECT DATE_FORMAT(InvoiceDate,'%Y-%m') AS Month,
+       ROUND(SUM(Revenue),2) AS Revenue
+FROM online_retail
+GROUP BY Month
+ORDER BY Month;
+
+-&gt; Find top 10 customers
+
+SELECT CustomerID,
+       ROUND(SUM(Revenue),2) AS Revenue
+FROM online_retail
+GROUP BY CustomerID
+ORDER BY Revenue DESC
+LIMIT 10;
+
+--------------------------------------------------------------------------------
+##ADVANCED ANALYSIS##
+
+-&gt; CUSTOMER LIFETIME VALUE(CLV)
+
+SELECT CustomerID,
+       ROUND(SUM(Revenue),2) AS Customer_Lifetime_Value
+FROM online_retail
+GROUP BY CustomerID
+ORDER BY Customer_Lifetime_Value DESC;
+
+-&gt; RUNNING REVENUE USING WINDOW FUNCTION
+
+SELECT
+    InvoiceDate,
+    Revenue,
+    SUM(Revenue)
+    OVER(
+        ORDER BY InvoiceDate
+    ) AS Running_Revenue
+FROM online_retail;
+
+-&gt; CUSTOMER PURCHASE FREQUENCY
+
+SELECT CustomerID,
+       COUNT(DISTINCT InvoiceNo) AS Orders
+FROM online_retail
+GROUP BY CustomerID
+ORDER BY Orders DESC;
+
+-&gt; TOP CUSTOMERS PER Country
+
+WITH CustomerRevenue AS
+(
+    SELECT
+        Country,
+        CustomerID,
+        SUM(Revenue) Revenue
+    FROM online_retail
+    GROUP BY Country, CustomerID
+)
+
+SELECT *
+FROM
+(
+    SELECT *,
+           DENSE_RANK() OVER
+           (
+             PARTITION BY Country
+             ORDER BY Revenue DESC
+           ) AS Rank_No
+    FROM CustomerRevenue
+) x
+WHERE Rank_No &lt;= 3;
+
+-&gt; Revenue by Country
+
+SELECT
+Country,
+SUM(Quantity * UnitPrice) AS Revenue
+FROM online_retail
+GROUP BY Country
+ORDER BY Revenue DESC;
+
+-&gt; Top 3 customers per Country
+
+WITH CustomerRevenue AS
+(
+SELECT
+Country,
+CustomerID,
+SUM(Quantity * UnitPrice) AS Revenue
+FROM online_retail
+GROUP BY Country, CustomerID
+)
+
+SELECT *
+FROM
+(
+SELECT *,
+DENSE_RANK() OVER
+(
+PARTITION BY Country
+ORDER BY Revenue DESC
+) AS Ranking
+FROM CustomerRevenue
+)
+WHERE Ranking &lt;= 3;</sql><sql name="RFM CUSTOMER SEGMENTATION">RFM IS RECENCY FREQUENCY MONETARY
+
+-&gt; FIND LATEST TRANSACTION date
+
+SELECT MAX(InvoiceDate) AS LATEST_TRANSACTION
+FROM online_retail;
+
+-&gt; CREATING RFM TABLE
+
+WITH RFM AS
+(
+SELECT
+    CustomerID,
+
+    JULIANDAY('2011-12-10') -
+    JULIANDAY(MAX(InvoiceDate))
+    AS Recency,
+
+    COUNT(DISTINCT InvoiceNo)
+    AS Frequency,
+
+    ROUND(SUM(Quantity * UnitPrice),2)
+    AS Monetary
+
+FROM online_retail
+
+WHERE CustomerID IS NOT NULL
+
+GROUP BY CustomerID
+)
+
+SELECT *
+FROM RFM;
+
+
+-&gt; CREATE CUSTOMER SEGMENTS
+
+WITH RFM AS
+(
+SELECT
+    CustomerID,
+
+    JULIANDAY('2011-12-10') -
+    JULIANDAY(MAX(InvoiceDate))
+    AS Recency,
+
+    COUNT(DISTINCT InvoiceNo)
+    AS Frequency,
+
+    SUM(Quantity * UnitPrice)
+    AS Monetary
+
+FROM online_retail
+
+GROUP BY CustomerID
+)
+
+SELECT
+    CustomerID,
+
+    CASE
+
+        WHEN Recency &lt;= 30
+         AND Frequency &gt;= 10
+         AND Monetary &gt;= 5000
+
+        THEN 'Champion'
+
+        WHEN Recency &lt;= 60
+         AND Frequency &gt;= 5
+
+        THEN 'Loyal Customer'
+
+        WHEN Recency &gt; 90
+
+        THEN 'At Risk'
+
+        ELSE 'Regular Customer'
+
+    END AS Segment
+
+FROM RFM;</sql><sql name="COHORT ANALYSIS">-&gt; FIND FIRST PURCHASE MONTH
+
+WITH FirstPurchase AS
+(
+SELECT
+    CustomerID,
+    MIN(InvoiceDate) AS FirstPurchaseDate
+
+FROM online_retail
+
+GROUP BY CustomerID
+)
+
+SELECT *
+FROM FirstPurchase;
+
+
+-&gt; ASSIGN COHORT MONTH
+
+WITH FirstPurchase AS
+(
+SELECT
+    CustomerID,
+    strftime('%Y-%m',
+    MIN(InvoiceDate))
+    AS CohortMonth
+
+FROM online_retail
+
+GROUP BY CustomerID
+)
+
+SELECT *
+FROM FirstPurchase;
+
+-&gt; CUSTOMER ACTIVITY BY MONTH
+
+WITH FirstPurchase AS
+(
+SELECT
+    CustomerID,
+    strftime('%Y-%m',
+    MIN(InvoiceDate))
+    AS CohortMonth
+
+FROM online_retail
+
+GROUP BY CustomerID
+)
+
+SELECT
+
+    fp.CohortMonth,
+
+    strftime('%Y-%m',
+    o.InvoiceDate)
+    AS ActivityMonth,
+
+    COUNT(DISTINCT o.CustomerID)
+    AS Customers
+
+FROM online_retail o
+
+JOIN FirstPurchase fp
+
+ON o.CustomerID = fp.CustomerID
+
+GROUP BY
+fp.CohortMonth,
+ActivityMonth
+
+ORDER BY
+fp.CohortMonth,
+ActivityMonth;
+</sql><sql name="PARETO ANALYSIS*">-&gt; CUSTOMER Revenue
+
+WITH CustomerRevenue AS
+(
+SELECT
+
+    CustomerID,
+
+    SUM(Quantity * UnitPrice)
+    AS Revenue
+
+FROM online_retail
+
+GROUP BY CustomerID
+)
+
+SELECT *
+FROM CustomerRevenue;
+
+-&gt; RUNNING Revenue
+
+WITH CustomerRevenue AS
+(
+SELECT
+
+    CustomerID,
+
+    SUM(Quantity * UnitPrice)
+    AS Revenue
+
+FROM online_retail
+
+GROUP BY CustomerID
+)
+
+SELECT
+
+    CustomerID,
+
+    Revenue,
+
+    SUM(Revenue)
+    OVER
+    (
+      ORDER BY Revenue DESC
+    )
+    AS RunningRevenue
+
+FROM CustomerRevenue;
+
+
+-&gt; PERCENTAGE CONTRIBUTION
+
+WITH CustomerRevenue AS
+(
+SELECT
+    CustomerID,
+
+    SUM(Quantity * UnitPrice)
+    AS Revenue
+
+FROM online_retail
+
+GROUP BY CustomerID
+),
+
+TotalRevenue AS
+(
+SELECT SUM(Revenue)
+AS TotalRevenue
+
+FROM CustomerRevenue
+)
+
+SELECT
+
+    cr.CustomerID,
+
+    cr.Revenue,
+
+    ROUND(
+        100.0 *
+        SUM(cr.Revenue)
+        OVER(
+            ORDER BY Revenue DESC
+        )
+        /
+        tr.TotalRevenue,
+        2
+    ) AS CumulativeRevenuePct
+
+FROM CustomerRevenue cr
+
+CROSS JOIN TotalRevenue tr
+
+ORDER BY Revenue DESC;</sql><current_tab id="3"/></tab_sql></sqlb_project>
