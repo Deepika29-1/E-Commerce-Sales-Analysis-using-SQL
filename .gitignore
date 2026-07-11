@@ -216,3 +216,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+#Dataset large
+# Ignore the data directory completely
+Dataset/
+*.csv
+*.json
+
