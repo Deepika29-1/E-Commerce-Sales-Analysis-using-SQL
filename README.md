@@ -4,7 +4,9 @@ SQL-based exploratory and analytical study of an online retail transaction datas
 
 # 1. Files
 
-FileDescriptionDataset.csvRaw transaction-level sales data (source table for online_retail)ecommerce_analysis.sqbproDB Browser for SQLite project file containing all SQL queries, organized into tabs
+FileDescription - Dataset.csv
+Raw transaction-level sales data (source table for online_retail)ecommerce_analysis.sqbpro
+DB Browser for SQLite project file containing all SQL queries, organized into tabs
 
 # 2. Dataset
 
